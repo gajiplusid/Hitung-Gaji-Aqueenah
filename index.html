@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GajiKu PWA</title>
+  <!-- Link Manifest PWA -->
+  <link rel="manifest" href="./manifest.json">
+  <meta name="theme-color" content="#2563eb">
+  
+  <!-- Tailwind CSS (Akan di-cache oleh Service Worker untuk penggunaan offline) -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tailwindcss/2.2.19/tailwind.min.css">
+  
+  <!-- html2pdf.js Library (Akan di-cache oleh Service Worker) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+  <style>
+    /* Animasi Transisi Ringan */
+    .fade-in { animation: fadeIn 0.3s ease-in-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+  </style>
+</head>
+<body class="bg-gray-50 text-gray-800 font-sans min-h-screen flex flex-col">
+
+  <!-- NAVBAR UTAMA -->
+  <nav class="bg-blue-600 text-white shadow-md sticky top-0 z-50">
+    <div class="max-w-4xl mx-auto px-4 py-3 flex justify-between items-center">
+      <div class="flex items-center space-x-2">
+        <span class="text-xl font-bold tracking-wide">GajiKu</span>
+        <span class="bg-green-500 text-xs px-2 py-0.5 rounded-full font-semibold">PWA Offline</span>
+      </div>
+      <!-- Menu Tab Navigasi -->
+      <div class="flex space-x-1 text-sm bg-blue-700 p-1 rounded-lg">
+        <button onclick="switchTab('hitung')" id="btn-tab-hitung" class="px-3 py-1.5 rounded-md font-medium transition-all bg-white text-blue-600">Hitung</button>
+        <button onclick="switchTab('riwayat')" id="btn-tab-riwayat" class="px-3 py-1.5 rounded-md font-medium transition-all hover:bg-blue-500">Riwayat</button>
+        <button onclick="switchTab('kelola')" id="btn-tab-kelola" class="px-3 py-1.5 rounded-md font-medium transition-all hover:bg-blue-500">Karyawan</button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- KONTEN UTAMA -->
+  <main class="flex-grow max-w-4xl w-full mx-auto p-4">
+
+    <!-- ================= TAB 1: HITUNG GAJI ================= -->
+    <section id="tab-hitung" class="fade-in space-y-4">
+      <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+        <h2 class="text-lg font-bold text-gray-700 mb-4 flex items-center border-b pb-2">
+          <span class="w-2 h-5 bg-blue-600 rounded mr-2"></span>Form Hitung Gaji
+        </h2>
+        
+        <form id="form-kalkulator" onsubmit="prosesHitung(event)" class="space-y-4">
+          <!-- Pilih Karyawan -->
+          <div>
+            <label class="block text-sm font-semibold text-gray-600 mb-1">Pilih Karyawan</label>
+            <select id="calc-karyawan" class="w-full p-2.5 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all"></select>
+          </div>
+
+          <!-- Input Jumlah Hari Kerja -->
+          <div>
+            <label class="block text-sm font-semibold text-gray-600 mb-1">Jumlah Hari Kerja</label>
+            <input type="number" id="calc-hari" min="0" placeholder="Contoh: 20" required class="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all">
+          </div>
+
+          <!-- Input Durasi Lembur -->
+          <div>
+            <label class="block text-sm font-semibold text-gray-600 mb-1">Durasi Lembur Kerja</label>
+            <div class="grid grid-cols-2 gap-3">
+              <div class="relative">
+                <input type="number" id="calc-lembur-jam" min="0" placeholder="0" class="w-full p-2.5 pr-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all">
+                <span class="absolute right-3 top-3 text-sm text-gray-400">Jam</span>
+              </div>
+              <div class="relative">
+                <input type="number" id="calc-lembur-menit" min="0" max="59" placeholder="0" class="w-full p-2.5 pr-12 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all">
+                <span class="absolute right-3 top-3 text-sm text-gray-400">Menit</span>
+              </div>
+            </div>
+            <p class="text-xs text-gray-400 mt-1">*Lembur otomatis dihitung berdasarkan konversi total menit / 420.</p>
+          </div>
+
+          <!-- Tombol Aksi -->
+          <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-lg shadow transition-all transform active:scale-95">
+            Kalkulasi Gaji
+          </button>
+        </form>
+      </div>
+
+      <!-- Card Hasil Kalkulasi (Hidden by default) -->
+      <div id="card-hasil" class="hidden bg-white p-6 rounded-xl shadow-md border-2 border-green-500 fade-in space-y-4">
+        <h3 class="text-md font-bold text-green-700 flex items-center">
+          ✓ Hasil Perhitungan Berhasil Ringkas
+        </h3>
+        <div class="bg-gray-50 p-4 rounded-lg space-y-2 text-sm border border-gray-100">
+          <div class="flex justify-between"><span class="text-gray-500">Nama Karyawan:</span><span id="res-nama" class="font-bold text-gray-800"></span></div>
+          <div class="flex justify-between"><span class="text-gray-500">Gaji Pokok / Hari:</span><span id="res-tarif" class="font-semibold"></span></div>
+          <hr class="border-dashed my-2">
+          <div class="flex justify-between"><span class="text-gray-500">Gaji Kerja Pokok:</span><span id="res-gaji-pokok" class="font-semibold text-gray-800"></span></div>
+          <div class="flex justify-between"><span class="text-gray-500">Gaji Lembur (<span id="res-detail-lembur"></span>):</span><span id="res-gaji-lembur" class="font-semibold text-gray-800"></span></div>
+          <div class="flex justify-between border-t pt-2 mt-2 text-base font-bold"><span class="text-blue-600">Total Take Home Pay:</span><span id="res-total-semua" class="text-green-600"></span></div>
+        </div>
+        <button onclick="simpanKeRiwayat()" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-2.5 px-4 rounded-lg shadow transition-all transform active:scale-95">
+          Simpan Data ke Riwayat
+        </button>
+      </div>
+    </section>
+
+    <!-- ================= TAB 2: RIWAYAT & EXPORT ================= -->
+    <section id="tab-riwayat" class="hidden fade-in space-y-4">
+      <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+        <h2 class="text-lg font-bold text-gray-700 mb-4 flex items-center border-b pb-2">
+          <span class="w-2 h-5 bg-blue-600 rounded mr-2"></span>Filter & Export PDF
+        </h2>
+        
+        <!-- Tombol Filter Instan -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-2 mb-4">
+          <button onclick="setFilterInstan('minggu')" class="bg-gray-100 hover:bg-blue-50 text-gray-700 hover:text-blue-600 py-2 px-3 text-xs font-semibold rounded-lg border transition-all">Minggu Ini</button>
+          <button onclick="setFilterInstan('bulan')" class="bg-gray-100 hover:bg-blue-50 text-gray-700 hover:text-blue-600 py-2 px-3 text-xs font-semibold rounded-lg border transition-all">Bulan Ini</button>
+          <button onclick="setFilterInstan('semua')" class="bg-gray-100 hover:bg-blue-50 text-gray-700 hover:text-blue-600 py-2 px-3 text-xs font-semibold rounded-lg border transition-all">Semua Riwayat</button>
+          <button onclick="toggleCustomFilter()" class="bg-gray-100 hover:bg-blue-50 text-gray-700 hover:text-blue-600 py-2 px-3 text-xs font-semibold rounded-lg border transition-all">Rentang Waktu 🗓</button>
+        </div>
+
+        <!-- Form Rentang Waktu Custom (Hidden Default) -->
+        <div id="box-filter-custom" class="hidden bg-gray-50 p-4 rounded-lg border mb-4 space-y-3 fade-in">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-gray-500 mb-1">Mulai Tanggal</label>
+              <input type="date" id="filter-start" class="w-full p-2 border rounded-md text-sm bg-white">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-gray-500 mb-1">Sampai Tanggal</label>
+              <input type="date" id="filter-end" class="w-full p-2 border rounded-md text-sm bg-white">
+            </div>
+          </div>
+          <button onclick="terapkanFilterCustom()" class="w-full bg-blue-600 text-white py-1.5 rounded-md text-xs font-bold shadow hover:bg-blue-700">Terapkan Filter</button>
+        </div>
+
+        <!-- Tombol Cetak & Clear -->
+        <div class="flex justify-between items-center bg-blue-50 p-3 rounded-lg border border-blue-100 mb-4">
+          <span class="text-xs font-medium text-blue-800" id="label-filter-aktif">Menampilkan: Semua Riwayat</span>
+          <div class="flex space-x-2">
+            <button onclick="exportKePDF()" class="bg-green-600 hover:bg-green-700 text-white text-xs font-bold py-2 px-3 rounded shadow transition-all">Export PDF</button>
+            <button onclick="hapusSemuaRiwayat()" class="bg-red-500 hover:bg-red-600 text-white text-xs font-bold py-2 px-3 rounded shadow transition-all">Hapus Semua</button>
+          </div>
+        </div>
+
+        <!-- Tabel Tampung Data Riwayat (Ini yang diconvert ke PDF) -->
+        <div class="overflow-x-auto rounded-lg border border-gray-200" id="area-pdf">
+          <table class="w-full text-left text-xs bg-white">
+            <thead class="bg-gray-100 text-gray-600 font-bold border-b border-gray-200">
+              <tr>
+                <th class="p-3">Tanggal</th>
+                <th class="p-3">Nama</th>
+                <th class="p-3 text-center">Hari</th>
+                <th class="p-3 text-center">Lembur</th>
+                <th class="p-3 text-right">Total Gaji</th>
+              </tr>
+            </thead>
+            <tbody id="tabel-riwayat-body" class="divide-y divide-gray-100 text-gray-700">
+              <!-- Data dimasukkan via Javascript -->
+            </tbody>
+          </table>
+          <div id="riwayat-kosong" class="text-center p-8 text-gray-400 hidden">Belum ada riwayat gaji tersimpan.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= TAB 3: KELOLA KARYAWAN ================= -->
+    <section id="tab-kelola" class="hidden fade-in space-y-4">
+      <!-- Form Tambah Orang -->
+      <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+        <h2 class="text-lg font-bold text-gray-700 mb-4 flex items-center border-b pb-2">
+          <span class="w-2 h-5 bg-blue-600 rounded mr-2"></span>Tambah Karyawan Baru
+        </h2>
+        <form onsubmit="tambahKaryawan(event)" class="space-y-4">
+          <div>
+            <label class="block text-sm font-semibold text-gray-600 mb-1">Nama Lengkap</label>
+            <input type="text" id="add-nama" required placeholder="Contoh: Budi Santoso" class="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all">
+          </div>
+          <div>
+            <label class="block text-sm font-semibold text-gray-600 mb-1">Gaji Pokok / Hari (Rp)</label>
+            <input type="number" id="add-gaji" required placeholder="Contoh: 120000" class="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all">
+          </div>
+          <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 px-4 rounded-lg shadow transition-all">
+            Simpan Karyawan
+          </button>
+        </form>
+      </div>
+
+      <!-- Daftar List Orang Saat Ini -->
+      <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+        <h2 class="text-lg font-bold text-gray-700 mb-4 flex items-center border-b pb-2">
+          <span class="w-2 h-5 bg-blue-600 rounded mr-2"></span>Daftar Karyawan Aktif
+        </h2>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-gray-50 text-gray-500 font-bold uppercase border-b">
+              <tr>
+                <th class="p-3">Nama Karyawan</th>
+                <th class="p-3">Gaji Pokok / Hari</th>
+                <th class="p-3 text-center">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="tabel-karyawan-body" class="divide-y text-gray-700">
+              <!-- Render via Javascript -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="bg-gray-100 text-center py-4 text-xs text-gray-400 border-t mt-8">
+    &copy; 2026 GajiKu App Utility • LifelUp Brand.
+  </footer>
+
+  <!-- ================= LOGIKA UTAMA JAVASCRIPT ================= -->
+  <script>
+    // State Data Aplikasi
+    let listKaryawan = [];
+    let listRiwayat = [];
+    let dataKalkulasiSementara = null;
+    let filterAktif = { jenis: 'semua', start: null, end: null };
+
+    // Format Rupiah Helper
+    const formatRp = (angka) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(angka);
+
+    // Jalankan Saat Pertama Kali Web Terbuka
+    window.onload = function() {
+      initData();
+      switchTab('hitung');
+      
+      // Registrasi Service Worker untuk PWA Offline
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('./service-worker.js')
+          .then(() => console.log('Service Worker Registered!'))
+          .catch((err) => console.log('SW Registration Failed:', err));
+      }
+    };
+
+    // Inisialisasi Data Default atau LocalStorage
+    function initData() {
+      const localKaryawan = localStorage.getItem('gajiku_karyawan');
+      const localRiwayat = localStorage.getItem('gajiku_riwayat');
+
+      if (localKaryawan) {
+        listKaryawan = JSON.parse(localKaryawan);
+      } else {
+        // Data Orang Pertama & Kedua Sesuai Requirements Awal Lu, Bro
+        listKaryawan = [
+          { id: 'k1', nama: 'Orang Pertama', gaji: 150000 },
+          { id: 'k2', nama: 'Orang Kedua', gaji: 100000 }
+        ];
+        simpanKaryawanToLocal();
+      }
+
+      listRiwayat = localRiwayat ? JSON.parse(localRiwayat) : [];
+      
+      refreshDropdownKaryawan();
+      refreshTabelKaryawan();
+      renderRiwayat();
+    }
+
+    function simpanKaryawanToLocal() { localStorage.setItem('gajiku_karyawan', JSON.stringify(listKaryawan)); }
+    function simpanRiwayatToLocal() { localStorage.setItem('gajiku_riwayat', JSON.stringify(listRiwayat)); }
+
+    // Navigasi Tab Menu Dinamis
+    function switchTab(tabName) {
+      const tabs = ['hitung', 'riwayat', 'kelola'];
+      tabs.forEach(t => {
+        document.getElementById(`tab-${t}`).classList.add('hidden');
+        document.getElementById(`btn-tab-${t}`).className = "px-3 py-1.5 rounded-md font-medium transition-all hover:bg-blue-500 text-white";
+      });
+      
+      document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+      document.getElementById(`btn-tab-${tabName}`).className = "px-3 py-1.5 rounded-md font-medium transition-all bg-white text-blue-600 shadow-sm";
+      
+      if(tabName === 'riwayat') renderRiwayat();
+    }
+
+    // Refresh Komponen Tampilan
+    function refreshDropdownKaryawan() {
+      const select = document.getElementById('calc-karyawan');
+      select.innerHTML = listKaryawan.map(k => `<option value="${k.id}">${k.nama} (${formatRp(k.gaji)}/hari)</option>`).join('');
+    }
+
+    function refreshTabelKaryawan() {
+      const tbody = document.getElementById('tabel-karyawan-body');
+      tbody.innerHTML = listKaryawan.map(k => `
+        <tr class="border-b hover:bg-gray-50">
+          <td class="p-3 font-semibold">${k.nama}</td>
+          <td class="p-3">${formatRp(k.gaji)}</td>
+          <td class="p-3 text-center">
+            <button onclick="hapusKaryawan('${k.id}')" class="text-red-500 hover:text-red-700 font-bold text-xs bg-red-50 px-2 py-1 rounded border border-red-200">Hapus</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    // Prosedur Tambah & Hapus Karyawan
+    function tambahKaryawan(e) {
+      e.preventDefault();
+      const nama = document.getElementById('add-nama').value;
+      const gaji = parseInt(document.getElementById('add-gaji').value);
+      
+      const karyawanBaru = { id: 'k_' + Date.now(), nama, gaji };
+      listKaryawan.push(karyawanBaru);
+      simpanKaryawanToLocal();
+      
+      refreshDropdownKaryawan();
+      refreshTabelKaryawan();
+      e.target.reset();
+      alert(`Karyawan "${nama}" berhasil didaftarkan.`);
+    }
+
+    function hapusKaryawan(id) {
+      if(confirm("Yakin ingin menghapus karyawan ini? Data riwayatnya tidak ikut hilang.")) {
+        listKaryawan = listKaryawan.filter(k => k.id !== id);
+        simpanKaryawanToLocal();
+        refreshDropdownKaryawan();
+        refreshTabelKaryawan();
+      }
+    }
+
+    // PROSES UTAMA: HITUNG GAJI (Logika Rumus Menit Yang Lu Sempurnakan, Bro)
+    function prosesHitung(e) {
+      e.preventDefault();
+      const idKaryawan = document.getElementById('calc-karyawan').value;
+      const hari = parseInt(document.getElementById('calc-hari').value) || 0;
+      const jamLembur = parseInt(document.getElementById('calc-lembur-jam').value) || 0;
+      const menitLembur = parseInt(document.getElementById('calc-lembur-menit').value) || 0;
+
+      const kry = listKaryawan.find(k => k.id === idKaryawan);
+      if (!kry) return;
+
+      // 1. Gaji Pokok Kerja
+      const gajiPokok = kry.gaji * hari;
+
+      // 2. Konversi Total Durasi Lembur ke Menit (Auto-convert anti error)
+      const totalMenitLembur = (jamLembur * 60) + menitLembur;
+
+      // 3. Hitung Gaji Lembur Rumus Improvisasi Efisien: (Gaji Harian * Menit) / 420
+      let gajiLembur = 0;
+      if (totalMenitLembur > 0) {
+        gajiLembur = Math.round((kry.gaji * totalMenitLembur) / 420);
+      }
+
+      // 4. Total Akhir
+      const totalSemua = gajiPokok + gajiLembur;
+
+      // Amankan data ke variabel sementara untuk ditampung ke riwayat
+      dataKalkulasiSementara = {
+        id: 'r_' + Date.now(),
+        nama: kry.nama,
+        tanggal: new Date().toISOString().split('T')[0],
+        hari,
+        jamLembur,
+        menitLembur,
+        totalMenitLembur,
+        gajiPokok,
+        gajiLembur,
+        totalSemua,
+        tarifHarian: kry.gaji
+      };
+
+      // Tampilkan Hasil di UI secara dinamis
+      document.getElementById('res-nama').innerText = kry.nama;
+      document.getElementById('res-tarif').innerText = formatRp(kry.gaji);
+      document.getElementById('res-gaji-pokok').innerText = `${formatRp(gajiPokok)} (${hari} Hari)`;
+      document.getElementById('res-detail-lembur').innerText = `${jamLembur}j ${menitLembur}m`;
+      document.getElementById('res-gaji-lembur').innerText = formatRp(gajiLembur);
+      document.getElementById('res-total-semua').innerText = formatRp(totalSemua);
+
+      document.getElementById('card-hasil').classList.remove('hidden');
+    }
+
+    // Simpan Data Kalkulasi ke Riwayat Permanent LocalStorage
+    function simpanKeRiwayat() {
+      if (!dataKalkulasiSementara) return;
+      listRiwayat.unshift(dataKalkulasiSementara); // Taruh di baris paling atas
+      simpanRiwayatToLocal();
+      
+      alert("Sip, data kalkulasi gaji telah masuk ke database riwayat device!");
+      document.getElementById('card-hasil').classList.add('hidden');
+      document.getElementById('form-kalkulator').reset();
+      dataKalkulasiSementara = null;
+    }
+
+    // FILTER DAN RENDER RIWAYAT GAJI
+    function toggleCustomFilter() {
+      const box = document.getElementById('box-filter-custom');
+      box.classList.toggle('hidden');
+    }
+
+    function setFilterInstan(jenis) {
+      filterAktif.jenis = jenis;
+      document.getElementById('box-filter-custom').classList.add('hidden');
+      renderRiwayat();
+    }
+
+    function terapkanFilterCustom() {
+      const start = document.getElementById('filter-start').value;
+      const end = document.getElementById('filter-end').value;
+      if(!start || !end) return alert("Pilih tanggal awal dan akhir dulu, bro!");
+      
+      filterAktif.jenis = 'custom';
+      filterAktif.start = start;
+      filterAktif.end = end;
+      renderRiwayat();
+    }
+
+    function renderRiwayat() {
+      const tbody = document.getElementById('tabel-riwayat-body');
+      const boxKosong = document.getElementById('riwayat-kosong');
+      let dataFilter = [...listRiwayat];
+
+      const hariIni = new Date();
+      
+      if (filterAktif.jenis === 'minggu') {
+        document.getElementById('label-filter-aktif').innerText = "Menampilkan: Minggu Ini";
+        const targetDate = new Date(hariIni.setDate(hariIni.getDate() - 7));
+        dataFilter = listRiwayat.filter(r => new Date(r.tanggal) >= targetDate);
+      } else if (filterAktif.jenis === 'bulan') {
+        document.getElementById('label-filter-aktif').innerText = "Menampilkan: Bulan Ini";
+        const bulanIni = hariIni.getMonth();
+        const tahunIni = hariIni.getFullYear();
+        dataFilter = listRiwayat.filter(r => {
+          const d = new Date(r.tanggal);
+          return d.getMonth() === bulanIni && d.getFullYear() === tahunIni;
+        });
+      } else if (filterAktif.jenis === 'custom') {
+        document.getElementById('label-filter-aktif').innerText = `Menampilkan: Rentang ${filterAktif.start} s/d ${filterAktif.end}`;
+        dataFilter = listRiwayat.filter(r => r.tanggal >= filterAktif.start && r.tanggal <= filterAktif.end);
+      } else {
+        document.getElementById('label-filter-aktif').innerText = "Menampilkan: Semua Riwayat";
+      }
+
+      if(dataFilter.length === 0) {
+        tbody.innerHTML = '';
+        boxKosong.classList.remove('hidden');
+        return;
+      }
+      boxKosong.classList.add('hidden');
+
+      tbody.innerHTML = dataFilter.map(r => `
+        <tr class="hover:bg-gray-50 border-b">
+          <td class="p-3 font-mono text-gray-500">${r.tanggal}</td>
+          <td class="p-3 font-semibold text-gray-900">${r.nama}</td>
+          <td class="p-3 text-center text-gray-600">${r.hari} Hari</td>
+          <td class="p-3 text-center text-gray-600">${r.jamLembur}j ${r.menitLembur}m</td>
+          <td class="p-3 text-right font-bold text-blue-600">${formatRp(r.totalSemua)}</td>
+        </tr>
+      `).join('');
+    }
+
+    function hapusSemuaRiwayat() {
+      if(confirm("Perhatian! Tindakan ini akan menghapus permanen seluruh database riwayat slip gaji di aplikasi ini. Lanjutkan?")) {
+        listRiwayat = [];
+        simpanRiwayatToLocal();
+        renderRiwayat();
+      }
+    }
+
+    // EXPORT PDF (Menggunakan html2pdf.js yang sudah di-cache)
+    function exportKePDF() {
+      const element = document.getElementById('area-pdf');
+      if (listRiwayat.length === 0) return alert("Tidak ada data riwayat untuk di-export ke PDF, bro!");
+
+      const opsiCetak = {
+        margin:       0.5,
+        filename:     `Rekap_Gaji_Karyawan_${new Date().toISOString().split('T')[0]}.pdf`,
+        image:        { type: 'jpeg', quality: 0.98 },
+        html2canvas:  { scale: 2 },
+        jsPDF:        { unit: 'in', format: 'letter', orientation: 'portrait' }
+      };
+
+      // Jalankan export pdf langsung di device client (bisa offline)
+      html2pdf().set(opsiCetak).from(element).save();
+    }
+  </script>
+</body>
+</html>
+				
